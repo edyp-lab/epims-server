@@ -19,11 +19,11 @@ package fr.edyp.epims.jms;
 
 
 import fr.edyp.epims.json.AcquisitionFileMessageJson;
+import fr.edyp.epims.json.AcquisitionProcessQueueMessageJson;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jms.core.JmsTemplate;
-
 import org.springframework.stereotype.Component;
 
 
@@ -31,16 +31,35 @@ import org.springframework.stereotype.Component;
 @Component
 public class JmsProducer {
 
-    private final JmsTemplate jmsTemplate;
+    private final JmsTemplate jmsTopicTemplate;
+    private final JmsTemplate jmsQueueTemplate;
 
 
     private static final Logger LOGGER = LoggerFactory.getLogger(JmsProducer.class);
 
-    public JmsProducer(JmsTemplate jmsTemplate) {
-        this.jmsTemplate = jmsTemplate;
+    @Autowired
+    public JmsProducer(JmsTemplate jmsTopicTemplate) {
+        this(jmsTopicTemplate, createQueueJmsTemplate(jmsTopicTemplate));
+    }
+
+    JmsProducer(JmsTemplate jmsTopicTemplate, JmsTemplate jmsQueueTemplate) {
+        this.jmsTopicTemplate = jmsTopicTemplate;
+        this.jmsQueueTemplate = jmsQueueTemplate;
+    }
+
+    private static JmsTemplate createQueueJmsTemplate(JmsTemplate jmsTemplate) {
+        assert jmsTemplate.getConnectionFactory() != null;
+        JmsTemplate queueJmsTemplate = new JmsTemplate(jmsTemplate.getConnectionFactory());
+        queueJmsTemplate.setMessageConverter(jmsTemplate.getMessageConverter());
+        queueJmsTemplate.setPubSubDomain(false);
+        return queueJmsTemplate;
     }
 
     public void sendAcquisitionFileAvailable(final AcquisitionFileMessageJson acqFileMessage) throws Exception {
+        sendAcquisitionFileAvailable(acqFileMessage, null);
+    }
+
+    public void sendAcquisitionFileAvailable(final AcquisitionFileMessageJson acqFileMessage, String processConfigName) throws Exception {
 
         if (acqFileMessage == null) {
             throw new Exception("La lecture du message pour le fichier associé à l'acquisition au format xml a échouée ");
@@ -48,12 +67,15 @@ public class JmsProducer {
 
         // acqFileMessage is automatically converted to json thanks to a Bean (search for jacksonJmsMessageConverter)
         LOGGER.info("Start Convert and Send to "+JMSConstant.JMS_ACQUISITION_TOPIC);
-        jmsTemplate.convertAndSend(JMSConstant.JMS_ACQUISITION_TOPIC, acqFileMessage);
+        jmsTopicTemplate.convertAndSend(JMSConstant.JMS_ACQUISITION_TOPIC, acqFileMessage);
         LOGGER.info("End Convert and Send to "+JMSConstant.JMS_ACQUISITION_TOPIC);
 
-
-
-
+        if (processConfigName != null && !processConfigName.isBlank()) {
+            AcquisitionProcessQueueMessageJson queueMessage = new AcquisitionProcessQueueMessageJson(acqFileMessage, processConfigName);
+            LOGGER.info("Start Convert and Send to " + JMSConstant.JMS_ACQUISITION_QUEUE);
+            jmsQueueTemplate.convertAndSend(JMSConstant.JMS_ACQUISITION_QUEUE, queueMessage);
+            LOGGER.info("End Convert and Send to " + JMSConstant.JMS_ACQUISITION_QUEUE);
+        }
 
     }
 

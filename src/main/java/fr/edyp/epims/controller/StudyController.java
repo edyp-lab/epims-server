@@ -362,5 +362,19 @@ public class StudyController {
 
        return ControllerUtil.createResponseWithVersion(studyJsonList, StudyJson.class);
     }
+
+    @Transactional(readOnly = true)
+    @GetMapping("/study/{studyId}")
+    public ResponseEntity<StudyJson> getStudy( @PathVariable("studyId") int studyId) {
+        Optional<Study> stdOp = studyRepository.findById(studyId);
+        if (stdOp.isEmpty()) {
+            throw new EpimServerException(EpimsErrorCode.STUDY_NOT_FOUND, "Study Key: " + studyId);
+        }
+
+        StudyJson studyJson = Converter.convert(stdOp.get());
+
+        return new ResponseEntity<StudyJson>(studyJson, HttpStatus.OK);
+    }
+
 }
 

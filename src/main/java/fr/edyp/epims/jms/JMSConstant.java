@@ -19,5 +19,6 @@ package fr.edyp.epims.jms;
 
 public class JMSConstant {
     public final static String JMS_ACQUISITION_TOPIC = "AcquisitionTopicV2";
+    public final static String JMS_ACQUISITION_QUEUE = "AcquisitionQueue";
     //public final static String JMS_TRANSFER_TOPIC = "TransferTopicV2";
 }

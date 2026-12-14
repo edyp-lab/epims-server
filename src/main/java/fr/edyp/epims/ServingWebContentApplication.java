@@ -19,6 +19,7 @@ package fr.edyp.epims;
 
 
 import fr.edyp.epims.json.AcquisitionFileMessageJson;
+import fr.edyp.epims.json.AcquisitionProcessQueueMessageJson;
 import fr.edyp.epims.preferences.PreferencesKeys;
 import fr.edyp.epims.preferences.ServerEpimsPreferences;
 import jakarta.jms.ConnectionFactory;
@@ -85,6 +86,7 @@ public class ServingWebContentApplication {
         converter.setTypeIdPropertyName("_type");
         Map<String, Class<?>> typeIdMappings = new HashMap<>();
         typeIdMappings.put(AcquisitionFileMessageJson.class.getName(), AcquisitionFileMessageJson.class);
+        typeIdMappings.put(AcquisitionProcessQueueMessageJson.class.getName(), AcquisitionProcessQueueMessageJson.class);
         converter.setTypeIdMappings(typeIdMappings);
         return converter;
     }
@@ -104,6 +106,10 @@ public class ServingWebContentApplication {
 
         BrokerService broker = new BrokerService();
         broker.addConnector(jmsHost);
+        broker.addConnector("stomp://0.0.0.0:61613?maximumConnections=1000&wireFormat.maxFrameSize=104857600");
+//        broker.setPersistent(false);
+        broker.setPersistent(true);
+        broker.setDataDirectory("./activemq-data");
         return broker;
     }
 

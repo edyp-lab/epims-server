@@ -120,21 +120,17 @@ public class ProtocolApplicationController {
             ProtocolApplication pa = paMAp.get(nameFile);
 
             if (pa == null) {
-                System.out.println("Problem "+nameFileSrc);
+              LOGGER.info("Problem in fixfilelink {}", nameFileSrc);
             } else {
                 Optional<AcquisitionFile>  fileLinkOpt = acquisitionFileRepository.findById(fileLinkJson.id);
 
                 AcquisitionFile acquisitionFile = fileLinkOpt.get();
-                System.out.println("Done "+pa.getId()+"   "+nameFileSrc+"   "+pa.getName());
+                LOGGER.info("fixfilelink Done {}   {}   {}", pa.getId(), nameFileSrc, pa.getName());
                 acquisitionFile.setIdFk(pa.getId());
 //                acquisitionFile.setProtocolApplication(null);
                 acquisitionFileRepository.save(acquisitionFile);
-
             }
         }
-
-
-
 
         return new ResponseEntity<>("OK", HttpStatus.OK);
     }
@@ -144,7 +140,7 @@ public class ProtocolApplicationController {
     public ResponseEntity<List<ProtocolApplicationJson>> getProtocolApplicationByStudyId(@PathVariable("studyId") int studyId) {
         try {
 
-            ArrayList<ProtocolApplicationJson> list = new ArrayList();
+            ArrayList<ProtocolApplicationJson> list = new ArrayList<>();
 
             Optional<Study> studyData = studyRepository.findById(studyId);
             if (studyData.isPresent()) {
@@ -156,9 +152,9 @@ public class ProtocolApplicationController {
                     if (treatments != null) {
                         Set<TreatmentsApplication> treatmentsApplications = treatments.getTreatmentsApplications();
 
-                        Protocol protocol = treatments.getProtocol();
-                        String commentTreatment = treatments.getComment();
-                        Set<Sample> samplesForTreatments = treatments.getSamples();
+//                        Protocol protocol = treatments.getProtocol();
+//                        String commentTreatment = treatments.getComment();
+//                        Set<Sample> samplesForTreatments = treatments.getSamples();
                         //System.out.println(samplesForTreatments.size());
 
                         for (TreatmentsApplication treatmentsApplication : treatmentsApplications) {
@@ -169,7 +165,7 @@ public class ProtocolApplicationController {
 
                             Acquisition acquisition = protocolApplication.getAcquisition();
 
-                            AcquisitionJson acquisitionJson = null;
+                            AcquisitionJson acquisitionJson;
 
                             if (acquisition != null) {
                                 // Acquisition can be null : JPM check what it means
@@ -330,6 +326,16 @@ public class ProtocolApplicationController {
     @Transactional
     @PostMapping("/createacquisition")
     public ResponseEntity createacquisition(@RequestBody AcquisitionFileMessageJson acquisitionFileMessageJson) {
+        return createAcquisition(acquisitionFileMessageJson, null);
+    }
+
+    @Transactional
+    @PostMapping("/createprocessacquisition")
+    public ResponseEntity createprocessacquisition(@RequestBody AcquisitionProcessQueueMessageJson acquisitionFileMessageJson) {
+        return createAcquisition(acquisitionFileMessageJson, acquisitionFileMessageJson.getProcessConfigName());
+    }
+
+    private ResponseEntity createAcquisition(AcquisitionFileMessageJson acquisitionFileMessageJson, String processConfigName) {
 
         try {
             // Prepare Protocol Application and its Acquisition
@@ -379,7 +385,7 @@ public class ProtocolApplicationController {
 
             // Dispatch the creation of the AcquisitionFile thanks to JMS
             LOGGER.info("Start Dispatch Acquisition File created to JMS");
-            acquisitionFileAvailable(acqFileCreated);
+            notifyAcquisitionFileAvailable(acqFileCreated, processConfigName);
             LOGGER.info("Finished Dispatch Acquisition File created to JMS");
 
         } catch (Exception serviceExc) {
@@ -574,7 +580,7 @@ public class ProtocolApplicationController {
     }
 
 
-    private void acquisitionFileAvailable(AcquisitionFile acquisitionFile) throws Exception {
+    private void notifyAcquisitionFileAvailable(AcquisitionFile acquisitionFile, String processConfigName) throws Exception {
         if (acquisitionFile == null) {
             LOGGER.info("Acquisition File is null");
             throw new Exception("Acquisition File is null");
@@ -586,45 +592,44 @@ public class ProtocolApplicationController {
             name = attachedFile.getName();
         }
 
-        if (LOGGER.isDebugEnabled()) {
-
-
-          LOGGER.debug("Send Msg acquisition file available for acq {}", name);
-        }
-      LOGGER.info("Send Msg acquisition file available for acq {}", name);
-
+        LOGGER.info("Send Msg acquisition file available for acq {}", name);
 
         AcquisitionFileMessageJson acquisitionFileMessageJson = createMessageInformation(acquisitionFile);
-      LOGGER.info("Message Ready to Send {}", name);
-        jmsProducer.sendAcquisitionFileAvailable(acquisitionFileMessageJson);
-
+        LOGGER.info("Message Ready to Send {}", name);
+        if (processConfigName == null || processConfigName.isBlank()) {
+            jmsProducer.sendAcquisitionFileAvailable(acquisitionFileMessageJson);
+        } else {
+            jmsProducer.sendAcquisitionFileAvailable(acquisitionFileMessageJson, processConfigName);
+        }
 
     }
 
     private AcquisitionFileMessageJson createMessageInformation(AcquisitionFile acqFile) {
 
-        ProtocolApplication acq = null;
-        Integer idfkAcquitision = acqFile.getIdFk();
-        if (idfkAcquitision == null) {
+        ProtocolApplication acq;
+        Integer idfkAcquisition = acqFile.getIdFk();
+        if (idfkAcquisition == null) {
             // it can happen due to a bug // JPM.WART
             //acq = acqFile.getProtocolApplication();
-            System.err.println("Potential Bug");
-
+            LOGGER.error("Potential Bug, no Id DK for acq File  {} ", acqFile.getNameFk());
+            return null;
         } else {
-            Optional<ProtocolApplication> opt = protocolApplicationRepository.findById(idfkAcquitision);
+            Optional<ProtocolApplication> opt = protocolApplicationRepository.findById(idfkAcquisition);
             if (opt.isPresent()) {
                 acq = opt.get();
+            } else {
+                LOGGER.error("No ProtocolApplication associated to acq File {} ", acqFile.getNameFk());
+                return null;
             }
         }
 
 
         AcquisitionFileMessageJson acqMsg = new AcquisitionFileMessageJson();
 
-
-        //Create Instrument Descriptor
-        InstrumentJson instDesc = new InstrumentJson();
-        instDesc.setName(acq.getAcquisition().getSpectrometer().getInstrument().getName());
-        instDesc.setModel(acq.getAcquisition().getSpectrometer().getInstrument().getModel());
+//        //Create Instrument Descriptor
+//        InstrumentJson instDesc = new InstrumentJson();
+//        instDesc.setName(acq.getAcquisition().getSpectrometer().getInstrument().getName());
+//        instDesc.setModel(acq.getAcquisition().getSpectrometer().getInstrument().getModel());
 
 
         //Create Acquisition Descriptor
@@ -639,8 +644,6 @@ public class ProtocolApplicationController {
         acqDesc.getAcquisitionJson().setMethodName(acq.getAcquisition().getMethodName());
         acqDesc.getAcquisitionJson().setInjectionVolume(acq.getAcquisition().getInjectionVolume());
         acqDesc.getAcquisitionJson().setVialInformation(acq.getAcquisition().getVialInformation());
-
-
 
         if (acq.getActor() != null) {
             acqDesc.setActor(acq.getActor().getLogin());
