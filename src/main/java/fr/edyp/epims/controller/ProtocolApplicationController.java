@@ -332,10 +332,10 @@ public class ProtocolApplicationController {
     @Transactional
     @PostMapping("/createprocessacquisition")
     public ResponseEntity createprocessacquisition(@RequestBody AcquisitionProcessQueueMessageJson acquisitionFileMessageJson) {
-        return createAcquisition(acquisitionFileMessageJson, acquisitionFileMessageJson.getProcessConfigName());
+        return createAcquisition(acquisitionFileMessageJson, acquisitionFileMessageJson.getProcessConfigNames());
     }
 
-    private ResponseEntity createAcquisition(AcquisitionFileMessageJson acquisitionFileMessageJson, String processConfigName) {
+    private ResponseEntity createAcquisition(AcquisitionFileMessageJson acquisitionFileMessageJson, List<String> processConfigNames) {
 
         try {
             // Prepare Protocol Application and its Acquisition
@@ -385,7 +385,7 @@ public class ProtocolApplicationController {
 
             // Dispatch the creation of the AcquisitionFile thanks to JMS
             LOGGER.info("Start Dispatch Acquisition File created to JMS");
-            notifyAcquisitionFileAvailable(acqFileCreated, processConfigName);
+            notifyAcquisitionFileAvailable(acqFileCreated, processConfigNames);
             LOGGER.info("Finished Dispatch Acquisition File created to JMS");
 
         } catch (Exception serviceExc) {
@@ -580,7 +580,7 @@ public class ProtocolApplicationController {
     }
 
 
-    private void notifyAcquisitionFileAvailable(AcquisitionFile acquisitionFile, String processConfigName) throws Exception {
+    private void notifyAcquisitionFileAvailable(AcquisitionFile acquisitionFile, List<String> processConfigNames) throws Exception {
         if (acquisitionFile == null) {
             LOGGER.info("Acquisition File is null");
             throw new Exception("Acquisition File is null");
@@ -596,10 +596,10 @@ public class ProtocolApplicationController {
 
         AcquisitionFileMessageJson acquisitionFileMessageJson = createMessageInformation(acquisitionFile);
         LOGGER.info("Message Ready to Send {}", name);
-        if (processConfigName == null || processConfigName.isBlank()) {
+        if (processConfigNames == null || processConfigNames.stream().noneMatch(processConfigName -> processConfigName != null && !processConfigName.isBlank())) {
             jmsProducer.sendAcquisitionFileAvailable(acquisitionFileMessageJson);
         } else {
-            jmsProducer.sendAcquisitionFileAvailable(acquisitionFileMessageJson, processConfigName);
+            jmsProducer.sendAcquisitionFileAvailable(acquisitionFileMessageJson, processConfigNames);
         }
 
     }

@@ -26,6 +26,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jms.core.JmsTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 
 
 @Component
@@ -56,10 +58,10 @@ public class JmsProducer {
     }
 
     public void sendAcquisitionFileAvailable(final AcquisitionFileMessageJson acqFileMessage) throws Exception {
-        sendAcquisitionFileAvailable(acqFileMessage, null);
+        sendAcquisitionFileAvailable(acqFileMessage, (List<String>) null);
     }
 
-    public void sendAcquisitionFileAvailable(final AcquisitionFileMessageJson acqFileMessage, String processConfigName) throws Exception {
+    public void sendAcquisitionFileAvailable(final AcquisitionFileMessageJson acqFileMessage, List<String> processConfigNames) throws Exception {
 
         if (acqFileMessage == null) {
             throw new Exception("La lecture du message pour le fichier associé à l'acquisition au format xml a échouée ");
@@ -70,8 +72,8 @@ public class JmsProducer {
         jmsTopicTemplate.convertAndSend(JMSConstant.JMS_ACQUISITION_TOPIC, acqFileMessage);
         LOGGER.info("End Convert and Send to "+JMSConstant.JMS_ACQUISITION_TOPIC);
 
-        if (processConfigName != null && !processConfigName.isBlank()) {
-            AcquisitionProcessQueueMessageJson queueMessage = new AcquisitionProcessQueueMessageJson(acqFileMessage, processConfigName);
+        if (processConfigNames != null && processConfigNames.stream().anyMatch(processConfigName -> processConfigName != null && !processConfigName.isBlank())) {
+            AcquisitionProcessQueueMessageJson queueMessage = new AcquisitionProcessQueueMessageJson(acqFileMessage, processConfigNames);
             LOGGER.info("Start Convert and Send to " + JMSConstant.JMS_ACQUISITION_QUEUE);
             jmsQueueTemplate.convertAndSend(JMSConstant.JMS_ACQUISITION_QUEUE, queueMessage);
             LOGGER.info("End Convert and Send to " + JMSConstant.JMS_ACQUISITION_QUEUE);
